@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import os
 from typing import Any
+from urllib.parse import urlparse
 
 from src.capabilities import Capabilities
 from src.media import audio_block, image_block
 from src.providers.base import ProviderAdapter
 from src.reasoning import build_reasoning
 from src.request import AudioPart, ImagePart, Message, Request, TextPart
+
+
+def _is_modal_url(url: str | None) -> bool:
+    return bool(url) and (urlparse(url).hostname or "").endswith(".modal.run")
 
 
 class OpenAICompatAdapter(ProviderAdapter):
@@ -27,8 +32,20 @@ class OpenAICompatAdapter(ProviderAdapter):
     def _extra_headers(self) -> dict[str, str] | None:
         # A lite deployment on Modal checks x-api-admin-key, not the Bearer token. Sent only
         # to interfaze: this adapter also serves third-party APIs, which must never see it.
-        admin = os.getenv("INTERFAZE_ADMIN_KEY") if self.name == "interfaze" else None
-        return {"x-api-admin-key": admin} if admin else None
+        if self.name != "interfaze":
+            return None
+        headers: dict[str, str] = {}
+        admin = os.getenv("INTERFAZE_ADMIN_KEY")
+        if admin:
+            headers["x-api-admin-key"] = admin
+        token_id, token_secret = (
+            os.getenv("MODAL_PROXY_TOKEN_ID"),
+            os.getenv("MODAL_PROXY_TOKEN_SECRET"),
+        )
+        if token_id and token_secret and _is_modal_url(self.base_url):
+            headers["Modal-Key"] = token_id
+            headers["Modal-Secret"] = token_secret
+        return headers or None
 
     def _content(self, msg: Message, caps: Capabilities) -> Any:
         if all(isinstance(p, TextPart) for p in msg.parts):
