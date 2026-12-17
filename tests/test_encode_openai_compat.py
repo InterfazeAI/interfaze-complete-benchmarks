@@ -134,3 +134,23 @@ def test_no_admin_key_sends_no_header(monkeypatch):
     monkeypatch.delenv("INTERFAZE_ADMIN_KEY", raising=False)
     lite = OpenAICompatAdapter("interfaze", "https://lite.example/v1", ["INTERFAZE_API_KEY"], {})
     assert lite._extra_headers() is None
+
+
+def test_modal_token_goes_to_a_modal_lite_only(monkeypatch):
+    monkeypatch.delenv("INTERFAZE_ADMIN_KEY", raising=False)
+    monkeypatch.setenv("MODAL_PROXY_TOKEN_ID", "wk-id")
+    monkeypatch.setenv("MODAL_PROXY_TOKEN_SECRET", "ws-secret")
+    modal = OpenAICompatAdapter("interfaze", "https://jigsawstack--interfaze-lite-interfazelite-api.modal.run/v1", ["INTERFAZE_API_KEY"], {})
+    api = OpenAICompatAdapter("interfaze", "https://api.interfaze.ai/v1", ["INTERFAZE_API_KEY"], {})
+    other = OpenAICompatAdapter("openrouter", "https://x.modal.run/v1", ["OPENROUTER_API_KEY"], {})
+    assert modal._extra_headers() == {"Modal-Key": "wk-id", "Modal-Secret": "ws-secret"}
+    assert api._extra_headers() is None
+    assert other._extra_headers() is None
+
+
+def test_modal_token_rides_with_the_admin_key(monkeypatch):
+    monkeypatch.setenv("INTERFAZE_ADMIN_KEY", "secret")
+    monkeypatch.setenv("MODAL_PROXY_TOKEN_ID", "wk-id")
+    monkeypatch.setenv("MODAL_PROXY_TOKEN_SECRET", "ws-secret")
+    lite = OpenAICompatAdapter("interfaze", "https://jigsawstack--interfaze-lite-interfazelite-api.modal.run/v1", ["INTERFAZE_API_KEY"], {})
+    assert lite._extra_headers() == {"x-api-admin-key": "secret", "Modal-Key": "wk-id", "Modal-Secret": "ws-secret"}
